@@ -24,7 +24,7 @@ Reload your configuration for your new changes to take effect. Mac OS will warn 
 
 ## Keys.
 
-Use option+shift+1-0 to get information about the menu extra in that slot.
+Use option+shift+1-0 to get information about the menu extra in that slot, counted from left to right. macOS's own menu extras (Wi-Fi, Battery, Clock, Control Center and so on) are named, with their current value where macOS gives one, such as "Battery, 76%".
 
 ## Credits
 
