@@ -2,8 +2,15 @@ const slotKeys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
 const labelAttributes = ["AXTitle", "AXDescription", "AXValue", "AXHelp"]
 const systemIdentifierPrefix = "com.apple.menuextra."
 const appNames = { TextInputMenuAgent: "Input menu" }
+const osaScriptHelperBundleID = "net.tenshu.Hammerspoon-2.HammerspoonOSAScriptHelper"
+const slowAnswerMilliseconds = 250
+const warmUpDelaySeconds = 5
+const unresponsivePIDs = new Set()
+let warmUpTimer = null
 
 module.exports = {
+	start,
+	stop,
 	bindings: Object.fromEntries(slotKeys.map((key, index) => [`slot${index + 1}`, { pressed: () => speakMenuExtra(index + 1), message: `Menu extra ${index + 1}` }])),
 	defaultHotkeys: Object.fromEntries(slotKeys.map((key, index) => [`slot${index + 1}`, [["alt", "shift"], key]]))
 }
@@ -42,17 +49,39 @@ function label(application, extra) {
 	return systemItemLabel(extra) ?? appNames[application.name] ?? application.name
 }
 
-// TODO: This is slow on first run, figure out why
+// An app that doesn't answer costs a 1.5 second Accessibility timeout on every lookup, so skip any that were slow until they quit.
+// Hammerspoon 2's AppleScript helper is one: it starts with the first spoken message and never answers.
 function menuExtras() {
 	const extras = []
-	for (const application of hs.application.runningApplications()) {
+	const applications = hs.application.runningApplications()
+	const runningPIDs = new Set(applications.map(application => application.pid))
+	for (const pid of unresponsivePIDs) {
+		if (!runningPIDs.has(pid)) unresponsivePIDs.delete(pid)
+	}
+	for (const application of applications) {
+		if (application.bundleID === osaScriptHelperBundleID || unresponsivePIDs.has(application.pid)) continue
+		const started = Date.now()
 		const menuBar = hs.ax.applicationElement(application)?.attributeValue("AXExtrasMenuBar")
+		if (Date.now() - started >= slowAnswerMilliseconds) unresponsivePIDs.add(application.pid)
 		if (!menuBar) continue
 		for (const extra of menuBar.children()) {
 			extras.push({ application, x: extra.position?.x ?? Infinity, label: label(application, extra) })
 		}
 	}
 	return extras.sort((first, second) => first.x - second.x)
+}
+
+// The first lookup is slow, since macOS takes a moment to start talking to each app, so do it shortly after starting instead of on the first key press.
+function start() {
+	if (warmUpTimer) return
+	warmUpTimer = hs.timer.doAfter(warmUpDelaySeconds, menuExtras)
+}
+
+function stop() {
+	if (warmUpTimer) {
+		warmUpTimer.stop()
+		warmUpTimer = null
+	}
 }
 
 function speakMenuExtra(slot) {
