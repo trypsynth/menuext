@@ -2,7 +2,6 @@ const slotKeys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"]
 const labelAttributes = ["AXTitle", "AXDescription", "AXValue", "AXHelp"]
 const systemIdentifierPrefix = "com.apple.menuextra."
 const appNames = { TextInputMenuAgent: "Input menu" }
-const osaScriptHelperBundleID = "net.tenshu.Hammerspoon-2.HammerspoonOSAScriptHelper"
 const slowAnswerMilliseconds = 250
 const warmUpDelaySeconds = 5
 const unresponsivePIDs = new Set()
@@ -15,13 +14,14 @@ module.exports = {
 	defaultHotkeys: Object.fromEntries(slotKeys.map((key, index) => [`slot${index + 1}`, [["alt", "shift"], key]]))
 }
 
+// hs.speech.announce() is silent for background apps like Hammerspoon, so VoiceOver users hear text through VoiceOver's AppleScript instead.
 function speak(text) {
-	if (hs.application.matchingName("VoiceOver")) {
+	if (hs.speech.isVoiceOverRunning) {
 		const escaped = text.replace(/\\/g, "\\\\").replace(/"/g, "\\\"")
 		hs.osascript.applescript(`tell application "VoiceOver" to output "${escaped}"`)
 		return
 	}
-	hs.task.runAsync("/usr/bin/say", [text])
+	hs.speech.speak(text)
 }
 
 // Many extras give the same text as both title and description, so skip blanks and repeats.
@@ -50,7 +50,6 @@ function label(application, extra) {
 }
 
 // An app that doesn't answer costs a 1.5 second Accessibility timeout on every lookup, so skip any that were slow until they quit.
-// Hammerspoon 2's AppleScript helper is one: it starts with the first spoken message and never answers.
 function menuExtras() {
 	const extras = []
 	const applications = hs.application.runningApplications()
@@ -59,7 +58,7 @@ function menuExtras() {
 		if (!runningPIDs.has(pid)) unresponsivePIDs.delete(pid)
 	}
 	for (const application of applications) {
-		if (application.bundleID === osaScriptHelperBundleID || unresponsivePIDs.has(application.pid)) continue
+		if (unresponsivePIDs.has(application.pid)) continue
 		const started = Date.now()
 		const menuBar = hs.ax.applicationElement(application)?.attributeValue("AXExtrasMenuBar")
 		if (Date.now() - started >= slowAnswerMilliseconds) unresponsivePIDs.add(application.pid)

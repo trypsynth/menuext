@@ -1,6 +1,7 @@
 {
 	"name": "MenuExt",
 	"author": "Quin Gillespie <trypsynth@gmail.com>",
-	"version": "2.0.0",
+	"version": "2.1.0",
+	"minimumHSVersion": "1.0.0-beta.5",
 	"description": "Speaks information about your menu extras with global hotkeys."
 }
